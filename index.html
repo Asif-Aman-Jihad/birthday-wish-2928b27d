@@ -133,11 +133,17 @@ function pauseGrid(){if(gridPlaying)gridElapsed=Math.min(GRID_MS,gridElapsed+(pe
  gridPlaying=false;cancelAnimationFrame(gridRAF);$('gridwrap').classList.add('paused');drawGrid();
  if(gridElapsed<GRID_MS)$('gridToggle').textContent='▶ Play'}
 $('gridToggle').onclick=()=>{if(gridPlaying){pauseGrid();if(audio&&playing)$('musicBtn').click()}
- else{playGrid();if(audio&&!playing)$('musicBtn').click()}};
+ else{playGrid();if(!playing&&$('musicBtn').style.display==='block')$('musicBtn').click()}};
 let cur=0,timer=null;
 function show(i){cur=i;document.querySelectorAll('#slides img').forEach((e,j)=>e.classList.toggle('on',j==i));document.querySelectorAll('#thumbs img').forEach((e,j)=>e.classList.toggle('on',j==i));$('caption').textContent=caps[i]}
 show(0);
-let blows=0,audio=null,playing=false;
+let blows=0,audio=null,playing=false,musicMaster=null,musicSources=[],musicStopTimer=null,musicFadeTimer=null,songTimer=null;
+const MUSIC_STOP_MS=300000,MUSIC_FADE_MS=3000; // auto-stop music after 5 minutes (300000ms), fading out over the final 3 seconds
+function clearMusicTimers(){clearTimeout(musicStopTimer);clearTimeout(musicFadeTimer);musicStopTimer=null;musicFadeTimer=null}
+function stopMusicSources(){clearTimeout(songTimer);songTimer=null;musicSources.forEach(src=>{try{src.stop()}catch(e){}try{src.disconnect()}catch(e){}});musicSources=[]}
+function updateMusicButton(){$('musicBtn').style.display='block';$('musicBtn').textContent=playing?'♪ Music on':'♪ Music off'}
+function stopMusic(){clearMusicTimers();stopMusicSources();playing=false;if(audio)audio.suspend();if(musicMaster&&audio){musicMaster.gain.cancelScheduledValues(audio.currentTime);musicMaster.gain.setValueAtTime(.16,audio.currentTime)}updateMusicButton()}
+function scheduleMusicStop(){clearMusicTimers();musicStopTimer=setTimeout(()=>{if(!audio||!playing||!musicMaster)return;const now=audio.currentTime;musicMaster.gain.cancelScheduledValues(now);musicMaster.gain.setValueAtTime(musicMaster.gain.value,now);musicMaster.gain.linearRampToValueAtTime(0,now+MUSIC_FADE_MS/1000);musicFadeTimer=setTimeout(stopMusic,MUSIC_FADE_MS)},MUSIC_STOP_MS-MUSIC_FADE_MS)}
 $('blow').onclick=()=>{
  blows++;const st=$('stage');st.classList.remove('wind');void st.offsetWidth;st.classList.add('wind');
  for(let i=0;i<26;i++){const b=document.createElement('b');b.style.top=(8+Math.random()*40)+'%';b.style.animationDelay=(Math.random()*.35)+'s';$('windlines').appendChild(b);setTimeout(()=>b.remove(),1700)}
@@ -151,9 +157,10 @@ $('blow').onclick=()=>{
   setTimeout(()=>st.classList.add('cut'),1300);
   setTimeout(()=>{$('reveal').classList.add('show');$('reveal').scrollIntoView({behavior:'smooth'});confetti();startMusic();playGrid();timer=setInterval(()=>show((cur+1)%6),3400)},3400);
  }};
-function startMusic(){if(audio){audio.resume();return}
- audio=new (window.AudioContext||window.webkitAudioContext)();playing=true;$('musicBtn').style.display='block';
- const master=audio.createGain();master.gain.value=.16;master.connect(audio.destination);
+function startMusic(){
+ if(!audio){audio=new (window.AudioContext||window.webkitAudioContext)();musicMaster=audio.createGain();musicMaster.gain.value=.16;musicMaster.connect(audio.destination)}
+ const master=musicMaster;audio.resume();stopMusicSources();playing=true;
+ master.gain.cancelScheduledValues(audio.currentTime);master.gain.setValueAtTime(.16,audio.currentTime);updateMusicButton();
  const notes={G4:392,A4:440,B4:493.88,C5:523.25,D5:587.33,E5:659.25,F5:698.46,G5:783.99};
  const song=[['G4',.75],['G4',.25],['A4',1],['G4',1],['C5',1],['B4',1.75],['G4',.75],['G4',.25],['A4',1],['G4',1],['D5',1],['C5',1.75],['G4',.75],['G4',.25],['G5',1],['E5',1],['C5',1],['B4',1],['A4',1.75],['F5',.75],['F5',.25],['E5',1],['C5',1],['D5',1],['C5',2]];
  function playSong(){if(!playing)return;let t=audio.currentTime+.1;const beat=.52;
@@ -161,12 +168,13 @@ function startMusic(){if(audio){audio.resume();return}
    o.type='sine';o.frequency.value=notes[n];o2.type='triangle';o2.frequency.value=notes[n]*2;
    g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.9,t+.03);g.gain.exponentialRampToValueAtTime(.001,t+d*beat);
    g2.gain.setValueAtTime(0,t);g2.gain.linearRampToValueAtTime(.12,t+.03);g2.gain.exponentialRampToValueAtTime(.001,t+d*beat);
-   o.connect(g).connect(master);o2.connect(g2).connect(master);o.start(t);o2.start(t);o.stop(t+d*beat);o2.stop(t+d*beat);t+=d*beat});
-  setTimeout(playSong,(t-audio.currentTime+1.6)*1000)}
+   o.connect(g).connect(master);o2.connect(g2).connect(master);musicSources.push(o,o2);o.start(t);o2.start(t);o.stop(t+d*beat);o2.stop(t+d*beat);t+=d*beat});
+  songTimer=setTimeout(playSong,(t-audio.currentTime+1.6)*1000)}
  playSong();
- [261.63,329.63,392].forEach(f=>{const o=audio.createOscillator(),g=audio.createGain();o.type='sine';o.frequency.value=f;g.gain.value=.025;o.connect(g).connect(master);o.start()});
+ [261.63,329.63,392].forEach(f=>{const o=audio.createOscillator(),g=audio.createGain();o.type='sine';o.frequency.value=f;g.gain.value=.025;o.connect(g).connect(master);musicSources.push(o);o.start()});
+ scheduleMusicStop(); // every manual (re)start resets the 5-minute timer
 }
-$('musicBtn').onclick=()=>{if(!audio)return;if(playing){audio.suspend();playing=false;$('musicBtn').textContent='♪ Music off'}else{audio.resume();playing=true;$('musicBtn').textContent='♪ Music on'}};
+$('musicBtn').onclick=()=>{if(playing)stopMusic();else startMusic()};
 function confetti(){const c=$('confetti'),x=c.getContext('2d');c.width=innerWidth;c.height=innerHeight;
  const cols=['#f0abfc','#fde68a','#a78bfa','#f9a8d4','#fff'],ps=Array.from({length:220},()=>({x:Math.random()*c.width,y:-20-Math.random()*c.height*.5,w:5+Math.random()*7,h:8+Math.random()*8,vy:2+Math.random()*3.5,vx:-1.5+Math.random()*3,r:Math.random()*Math.PI,col:cols[Math.random()*cols.length|0]}));
  let frames=0;(function tick(){x.clearRect(0,0,c.width,c.height);ps.forEach(p=>{p.y+=p.vy;p.x+=p.vx;p.r+=.06;x.save();x.translate(p.x,p.y);x.rotate(p.r);x.fillStyle=p.col;x.fillRect(-p.w/2,-p.h/2,p.w,p.h);x.restore()});
