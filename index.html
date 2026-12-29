@@ -48,7 +48,7 @@ button{font:inherit;font-weight:700;border:0;cursor:pointer;border-radius:999px;
 .tile{overflow:hidden;border-radius:10px;opacity:0;transform:scale(.82) translateY(14px)}
 .reveal.show .tile{animation:tileIn .8s cubic-bezier(.22,.9,.24,1) forwards}
 @keyframes tileIn{to{opacity:1;transform:none}}
-.tile img{width:100%;height:100%;object-fit:cover;display:block;animation:kenburns 10s ease-in-out infinite alternate}
+.tile img{width:100%;height:100%;object-fit:cover;display:block;animation:kenburns 15s ease-in-out infinite alternate}
 .tile:nth-child(odd) img{animation-name:kenburns2}
 @keyframes kenburns{from{transform:scale(1.02) translate(0,0)}to{transform:scale(1.24) translate(-4%,-5%)}}
 @keyframes kenburns2{from{transform:scale(1.22) translate(4%,3%)}to{transform:scale(1.04) translate(-2%,-2%)}}
@@ -80,11 +80,11 @@ canvas#confetti{position:fixed;inset:0;pointer-events:none;z-index:9}
 <button id="blow">🕯️ Blow the candles</button>
 <div class="reveal" id="reveal">
 <h1 style="font-size:clamp(32px,7vw,56px)">Happy Birthday, my love 🎉</h1>
-<p class="caption">Ten seconds of you — forty-three little moments</p>
+<p class="caption">Fifteen seconds of you — forty-three little moments</p>
 <div class="gridwrap" id="gridwrap">
 <div class="gridframe"><div class="photogrid" id="photogrid"></div></div>
 <div class="progress"><i id="gridbar"></i></div>
-<div class="gridcontrols"><button id="gridToggle" type="button">⏸ Pause</button><span class="gridtime" id="gridtime">0.0s / 10s</span></div>
+<div class="gridcontrols"><button id="gridToggle" type="button">⏸ Pause</button><span class="gridtime" id="gridtime">0.0s / 15s</span></div>
 </div>
 <div class="slides" id="slides"></div>
 <p class="caption" id="caption"></p>
@@ -105,7 +105,7 @@ const PHOTO_DATA=["data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAoHBw
 const photos=[0,1,2,3,4,5],caps=['Indubala — your smile starts the celebration','Niladri — even on rainy days, you are sunshine','Indubala — soft as a flower','Indubala — every photo, a new story','Niladri — even the evening sky surrenders','Niladri — my favourite view'];
 photos.forEach((n,i)=>{const im=document.createElement('img');im.src=PHOTO_DATA[n];im.alt=caps[i];if(i==0)im.className='on';$('slides').appendChild(im);
 const t=document.createElement('img');t.src=PHOTO_DATA[n];t.alt='';if(i==0)t.className='on';t.onclick=()=>show(i);$('thumbs').appendChild(t)});
-// 4x4 photo grid: all 43 photos cycle through 3 frames inside the 10-second sequence
+// 4x4 photo grid: 4 frames x 16 tiles = 64 slots; all 43 photos appear (remaining slots repeat earlier photos with different crops), each frame waits 3.75s inside the 15-second sequence
 const gridPhotos=PHOTO_DATA;
 const crops=['50% 30%','50% 18%','32% 32%','68% 30%','50% 45%','42% 22%'];
 const filters=['none','sepia(.18) saturate(1.12)','saturate(1.18)','brightness(1.05) contrast(1.04)','sepia(.1) hue-rotate(8deg)','saturate(1.22) contrast(1.03)'];
@@ -115,18 +115,18 @@ for(let i=0;i<16;i++){const d=document.createElement('div');d.className='tile';d
  im.style.objectPosition=crops[i%6];im.style.filter=filters[i%6];im.style.animationDelay=(-i*.7)+'s';
  d.appendChild(im);$('photogrid').appendChild(d);tileImgs.push(im)}
 let gridFrame=-1;
-function setFrame(f){if(f===gridFrame)return;gridFrame=f;
+function setFrame(f){f=Math.max(0,Math.min(3,f));if(f===gridFrame)return;gridFrame=f;
  tileImgs.forEach((im,i)=>{const idx=(f*16+i)%43;im.src=gridPhotos[idx];im.alt='Birthday photo '+(idx+1);
   im.style.objectPosition=crops[(i+f)%6];
   const tile=im.parentElement;tile.style.animation='none';void tile.offsetWidth;
   tile.style.animation='';tile.style.animationDelay=(i*.07)+'s'})}
 setFrame(0);
-let gridPlaying=false,gridStart=0,gridElapsed=0,gridRAF=null;const GRID_MS=10000;
-function gridTick(now){if(!gridPlaying)return;const el=gridElapsed+(now-gridStart);
- if(el>=GRID_MS){gridElapsed=GRID_MS;setFrame(2);drawGrid();pauseGrid();$('gridToggle').textContent='↻ Replay';return}
- setFrame(Math.min(2,Math.floor(el/(GRID_MS/3))));drawGrid(el);gridRAF=requestAnimationFrame(gridTick)}
-function drawGrid(el){el=(el===undefined?gridElapsed:el);$('gridbar').style.width=(el/GRID_MS*100)+'%';
- $('gridtime').textContent=(el/1000).toFixed(1)+'s / 10s'}
+let gridPlaying=false,gridStart=0,gridElapsed=0,gridRAF=null;const GRID_MS=15000,GRID_FRAMES=4,GRID_FRAME_MS=GRID_MS/GRID_FRAMES; // 15000ms total, 3750ms per frame
+function gridTick(now){if(!gridPlaying)return;const el=Math.max(0,gridElapsed+(now-gridStart));
+ if(el>=GRID_MS){gridElapsed=GRID_MS;setFrame(GRID_FRAMES-1);drawGrid();pauseGrid();$('gridToggle').textContent='↻ Replay';return}
+ setFrame(Math.min(GRID_FRAMES-1,Math.floor(el/GRID_FRAME_MS)));drawGrid(el);gridRAF=requestAnimationFrame(gridTick)}
+function drawGrid(el){el=Math.max(0,Math.min(GRID_MS,el===undefined?gridElapsed:el));$('gridbar').style.width=(el/GRID_MS*100)+'%';
+ $('gridtime').textContent=(el/1000).toFixed(1)+'s / 15s'}
 function playGrid(){if(gridElapsed>=GRID_MS){gridElapsed=0;gridFrame=-1;setFrame(0)}gridPlaying=true;gridStart=performance.now();
  $('gridwrap').classList.remove('paused');$('gridToggle').textContent='⏸ Pause';gridRAF=requestAnimationFrame(gridTick)}
 function pauseGrid(){if(gridPlaying)gridElapsed=Math.min(GRID_MS,gridElapsed+(performance.now()-gridStart));
